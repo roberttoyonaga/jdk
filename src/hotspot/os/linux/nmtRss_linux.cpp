@@ -65,8 +65,9 @@ void NMTRssSnapshot::collect() {
     for (int i = 0; i < result.count; i++) {
       size_t nmt_region_size = pointer_delta(result.intersections[i].to, result.intersections[i].from, 1);
       // nmt_region_size is already clamped to the VMA size.
-      // Possible overflow risk if regions are very large.
-      _rss_by_tag[NMTUtil::tag_to_index(result.intersections[i].tag)] += info.rss * nmt_region_size / vma_size;
+      // Avoid overflow
+      double contribution_ratio = (double)nmt_region_size / (double)vma_size;
+      _rss_by_tag[NMTUtil::tag_to_index(result.intersections[i].tag)] += (size_t)(info.rss * contribution_ratio);
     }
   }
   ::fclose(f);

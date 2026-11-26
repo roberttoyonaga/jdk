@@ -27,6 +27,7 @@
 #include "utilities/bitMap.inline.hpp"
 #include "unittest.hpp"
 
+// Check that the NMT cache properly handles NMT regions that span multiple VMAs.
 TEST_VM(NMTVMACacheTest, test_lookup_split_region) {
   CachedNMTInformation cache;
   // Add a couple NMT regions to the cache. The mtThreadStack NMT region spans 2 VMAs.
