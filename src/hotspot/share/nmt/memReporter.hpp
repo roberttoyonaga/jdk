@@ -122,7 +122,7 @@ class MemSummaryReporter : public MemReporterBase {
  private:
   MallocMemorySnapshot*   _malloc_snapshot;
   VirtualMemorySnapshot*  _vm_snapshot;
-  NMTRssSnapshot&         _rss_snapshot;
+  NMTRssSnapshot          _rss_snapshot;
   size_t                  _instance_class_count;
   size_t                  _array_class_count;
 
