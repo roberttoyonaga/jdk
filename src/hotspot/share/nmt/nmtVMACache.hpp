@@ -54,7 +54,7 @@ class CachedNMTInformation : public VirtualMemoryWalker {
 
 public:
 
-  static constexpr int max_intersections = 8; // It's highly unlikely this needs to be higher than 2
+  static constexpr int max_intersections = 64;
 
   struct Intersection {
     const void* from;
