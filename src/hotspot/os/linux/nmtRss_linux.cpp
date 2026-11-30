@@ -23,8 +23,8 @@
  */
 
 #include "logging/log.hpp"
-#include "nmt/nmtVMACache.hpp"
 #include "nmt/nmtRss.hpp"
+#include "nmt/nmtVMACache.hpp"
 #include "procMapsParser.hpp"
 #include "runtime/os.hpp"
 #include "utilities/globalDefinitions.hpp"
@@ -51,24 +51,17 @@ void NMTRssSnapshot::collect() {
     // Count RSS for all VMAs not just ones NMT is tracking.
     _total_rss += info.rss;
 
-    CachedNMTInformation::IntersectionResult result = nmt_cache.find_intersections(info.from, info.to);
-
-    if (result.count == 0) {
-      // No NMT regions match this VMA. That's possible and okay.
-      continue;
-    }
-
     size_t vma_size = pointer_delta(info.to, info.from, 1);
 
     // The kernel may have clumped multiple adjacent regions with identical protections together.
     // Distribute RSS proportionally.
-    for (int i = 0; i < result.count; i++) {
-      size_t nmt_region_size = pointer_delta(result.intersections[i].to, result.intersections[i].from, 1);
+    nmt_cache.visit_intersections(info.from, info.to, [&](const void* from, const void* to, MemTag tag){
+      size_t nmt_region_size = pointer_delta(to, from, 1);
       // nmt_region_size is already clamped to the VMA size.
       // Avoid overflow
-      double contribution_ratio = (double)nmt_region_size / (double)vma_size;
-      _rss_by_tag[NMTUtil::tag_to_index(result.intersections[i].tag)] += (size_t)(info.rss * contribution_ratio);
-    }
+      double contribution_ratio = (double) nmt_region_size / (double)vma_size;
+      _rss_by_tag[NMTUtil::tag_to_index(tag)] += (size_t)(info.rss * contribution_ratio);
+    });
   }
   ::fclose(f);
   _is_valid = true;

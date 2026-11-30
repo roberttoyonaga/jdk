@@ -27,6 +27,34 @@
 #include "utilities/bitMap.inline.hpp"
 #include "unittest.hpp"
 
+static const int MAX_INTERSECTIONS = 16;
+
+namespace {
+  struct Intersection {
+    const void* from;
+    const void* to;
+    MemTag tag;
+  };
+
+  // Populates the given array with intersections between from/to and NMT regions in the cache. Returns the count found.
+  int collect_intersections(const CachedNMTInformation& cache, uintptr_t from, uintptr_t to, Intersection* intersections){
+    int count = 0;
+    cache.visit_intersections((const void*)from, (const void*)to, [&](const void* start, const void* end, MemTag tag) {
+      if (count < MAX_INTERSECTIONS) {
+        intersections[count] = {start, end, tag};
+      }
+      count++;
+    });
+    return count;
+  }
+
+  void check_intersection(const Intersection& intersection, uintptr_t from, uintptr_t to, MemTag tag) {
+    EXPECT_EQ(intersection.from, (const void*)from);
+    EXPECT_EQ(intersection.to, (const void*)to);
+    EXPECT_EQ(intersection.tag, tag);
+  }
+}
+
 // Check that the NMT cache properly handles NMT regions that span multiple VMAs.
 TEST_VM(NMTVMACacheTest, test_lookup_split_region) {
   CachedNMTInformation cache;
@@ -63,14 +91,11 @@ TEST_VM(NMTVMACacheTest, test_one_vma_many_nmt) {
   cache.add((const void*)0x2000, (const void*)0x4000, mtTest);
   cache.add((const void*)0x4000, (const void*)0x7000, mtGC);
 
-  CachedNMTInformation::IntersectionResult result = cache.find_intersections((const void*)0x1000, (const void*)0x7000);
-  EXPECT_TRUE(result.count == 3);
-  EXPECT_TRUE(pointer_delta(result.intersections[0].to, result.intersections[0].from, 1) == 0x1000);
-  EXPECT_TRUE(result.intersections[0].tag == mtTracing);
-  EXPECT_TRUE(pointer_delta(result.intersections[1].to, result.intersections[1].from, 1) == 0x2000);
-  EXPECT_TRUE(result.intersections[1].tag == mtTest);
-  EXPECT_TRUE(pointer_delta(result.intersections[2].to, result.intersections[2].from, 1) == 0x3000);
-  EXPECT_TRUE(result.intersections[2].tag == mtGC);
+  Intersection intersections[MAX_INTERSECTIONS];
+  ASSERT_EQ(collect_intersections(cache, 0x1000, 0x7000, intersections), 3);
+  check_intersection(intersections[0], 0x1000, 0x2000, mtTracing);
+  check_intersection(intersections[1], 0x2000, 0x4000, mtTest);
+  check_intersection(intersections[2], 0x4000, 0x7000, mtGC);
 }
 
 // Check the case where the NMT region extends beyond the VMA
@@ -78,10 +103,9 @@ TEST_VM(NMTVMACacheTest, test_ensure_clamped) {
   CachedNMTInformation cache;
   cache.add((const void*)0x1000, (const void*)0x5000, mtTest);
 
-  CachedNMTInformation::IntersectionResult result = cache.find_intersections((const void*)0x2000, (const void*)0x3000);
-  EXPECT_TRUE(result.count == 1);
-  EXPECT_TRUE(result.intersections[0].tag == mtTest);
-  EXPECT_TRUE(pointer_delta(result.intersections[0].to, result.intersections[0].from, 1) == 0x1000);
+  Intersection intersections[MAX_INTERSECTIONS];
+  ASSERT_EQ(collect_intersections(cache, 0x2000, 0x3000, intersections), 1);
+  check_intersection(intersections[0], 0x2000, 0x3000, mtTest);
 }
 
 // Check the case where multiple VMAs overlap the same NMT region
@@ -89,22 +113,20 @@ TEST_VM(NMTVMACacheTest, test_one_nmt_many_vma) {
   CachedNMTInformation cache;
   cache.add((const void*)0x1000, (const void*)0x5000, mtTest);
 
-  CachedNMTInformation::IntersectionResult result = cache.find_intersections((const void*)0x1000, (const void*)0x3000);
-  EXPECT_TRUE(result.count == 1);
-  EXPECT_TRUE(result.intersections[0].tag == mtTest);
-  EXPECT_TRUE(pointer_delta(result.intersections[0].to, result.intersections[0].from, 1) == 0x2000);
+  Intersection i1[MAX_INTERSECTIONS];
+  ASSERT_EQ(collect_intersections(cache, 0x1000, 0x3000, i1), 1);
+  check_intersection(i1[0], 0x1000, 0x3000, mtTest);
 
-  result = cache.find_intersections((const void*)0x3000, (const void*)0x5000);
-  EXPECT_TRUE(result.count == 1);
-  EXPECT_TRUE(result.intersections[0].tag == mtTest);
-  EXPECT_TRUE(pointer_delta(result.intersections[0].to, result.intersections[0].from, 1) == 0x2000);
+  Intersection i2[MAX_INTERSECTIONS];
+  ASSERT_EQ(collect_intersections(cache, 0x3000, 0x5000, i2), 1);
+  check_intersection(i2[0], 0x3000, 0x5000, mtTest);
 }
 
 //Check the case where the VMA has no associated NMT region
 TEST_VM(NMTVMACacheTest, test_one_vma_no_nmt) {
   CachedNMTInformation cache;
 
-  CachedNMTInformation::IntersectionResult result = cache.find_intersections((const void*)0x1000, (const void*)0x2000);
-  EXPECT_TRUE(result.count == 0);
+  Intersection intersections[MAX_INTERSECTIONS];
+  ASSERT_EQ(collect_intersections(cache, 0x1000, 0x2000, intersections), 0);
 }
 

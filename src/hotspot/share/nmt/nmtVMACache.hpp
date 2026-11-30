@@ -25,14 +25,13 @@
 #ifndef SHARE_NMT_NMTVMACACHE_HPP
 #define SHARE_NMT_NMTVMACACHE_HPP
 
-#include "logging/log.hpp"
+#include "memory/resourceArea.hpp"
 #include "nmt/memTag.hpp"
 #include "nmt/memTracker.hpp"
 #include "nmt/virtualMemoryTracker.hpp"
+#include "utilities/bitMap.hpp"
 #include "utilities/globalDefinitions.hpp"
 #include "utilities/permitForbiddenFunctions.hpp"
-#include "utilities/bitMap.hpp"
-#include "memory/resourceArea.hpp"
 
 /// NMT virtual memory
 
@@ -54,19 +53,6 @@ class CachedNMTInformation : public VirtualMemoryWalker {
 
 public:
 
-  static constexpr int max_intersections = 64;
-
-  struct Intersection {
-    const void* from;
-    const void* to;
-    MemTag tag;
-  };
-
-  struct IntersectionResult {
-    Intersection intersections[max_intersections];
-    int count;
-  };
-
   CachedNMTInformation() : _ranges(nullptr), _mem_tags(nullptr),
                            _count(0), _capacity(0), _last(0) {}
 
@@ -75,13 +61,12 @@ public:
     permit_forbidden_function::free(_mem_tags);
   }
 
-  IntersectionResult find_intersections(const void* from, const void* to) const {
-    IntersectionResult result;
-    result.count = 0;
-
+  // Calls func on all intersections between from/to and the cached NMT regions.
+  template <typename F>
+  void visit_intersections(const void* from, const void* to, F func) const {
     if (_count <= _last) {
       assert(_last < _count || _count == 0, "Last count should be smaller than NMT cache size.");
-      return result;
+      return;
     }
 
     if (to <= _ranges[_last].from) {
@@ -96,21 +81,13 @@ public:
       if (to <= _ranges[i].from) {
         break;
       }
-      if (result.count < max_intersections) {
-        result.intersections[result.count].from = MAX2(from, _ranges[i].from);
-        result.intersections[result.count].to = MIN2(to, _ranges[i].to);
-        result.intersections[result.count].tag = _mem_tags[i];
-        result.count++;
-      } else {
-        log_warning(nmt)("Too many intersections with VMA.");
-      }
+      func(MAX2(from, _ranges[i].from), MIN2(to, _ranges[i].to), _mem_tags[i]);
       if (_ranges[i].to <= to) {
         // Only bump _last when we know the NMT region does not overlap with the next VMA.
         // This can happen when a range is reserved then os::protect_memory is called on part of it (ie thread stacks).
         _last = i + 1;
       }
     }
-    return result;
   }
 
   bool add(const void* from, const void* to, MemTag mem_tag) {

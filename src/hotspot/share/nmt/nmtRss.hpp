@@ -25,8 +25,8 @@
 #ifndef SHARE_NMT_NMTRSS_HPP
 #define SHARE_NMT_NMTRSS_HPP
 
-#include "nmt/nmtCommon.hpp"
 #include "nmt/memTag.hpp"
+#include "nmt/nmtCommon.hpp"
 #include "utilities/globalDefinitions.hpp"
 
 class NMTRssSnapshot {
