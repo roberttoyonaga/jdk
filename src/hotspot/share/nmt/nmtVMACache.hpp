@@ -46,42 +46,46 @@ class CachedNMTInformation : public VirtualMemoryWalker {
   Range* _ranges;
   MemTag* _mem_tags;
   size_t _count, _capacity;
-  mutable size_t _last;
+  mutable size_t _current;
 
 public:
 
   CachedNMTInformation() : _ranges(nullptr), _mem_tags(nullptr),
-                           _count(0), _capacity(0), _last(0) {}
+                           _count(0), _capacity(0), _current(0) {}
 
   ~CachedNMTInformation();
 
   // Calls func on all intersections between from/to and the cached NMT regions.
   template <typename F>
   void visit_intersections(const void* from, const void* to, F func) const {
+    // We optimize for sequential lookups. Since this class is used when a list
+    // of OS mappings is scanned (VirtualQuery, /proc/pid/maps), and these lists
+    // are usually sorted in order of addresses, ascending.
     if (_count == 0) {
       return;
     }
-    if (_last == _count && from >= _ranges[_count - 1].to) {
-      return;
-    }
-    if (_last == _count || to <= _ranges[_last].from) {
-      // the range is to the right of the given section, we need to re-start the search
-      _last = 0;
+    assert(_current <= _count, "Should be impossible for _current to be out of range");
+
+    // If this VMA starts before the end of the last NMT region completely visited, it arrived out of order.
+    if (_current > 0 && from < _ranges[_current - 1].to) {
+      _current = 0;
     }
 
-    for (uintx i = _last; i < _count; i++) {
+    for (uintx i = _current; i < _count; i++) {
       if (_ranges[i].to <= from) {
-        // We really shouldn't reach here, but check anyway just in case there are accounting inconsistencies.
+        // This VMA is already beyond this NMT region. We need to skip forward.
+        _current = i + 1;
         continue;
       }
       if (to <= _ranges[i].from) {
+        // This NMT region is entirely beyond the VMA.
         break;
       }
       func(MAX2(from, _ranges[i].from), MIN2(to, _ranges[i].to), _mem_tags[i]);
       if (_ranges[i].to <= to) {
-        // Only bump _last when we know the NMT region does not overlap with the next VMA.
-        // This can happen when a range is reserved then os::protect_memory is called on part of it (ie thread stacks).
-        _last = i + 1;
+        // The NMT region ends within this VMA. No later VMA can intersect it.
+        // Otherwise, it extends beyond this VMA (thread stack split with guard page).
+        _current = i + 1;
       }
     }
   }

@@ -62,29 +62,9 @@ bool CachedNMTInformation::add(const void* from, const void* to, MemTag mem_tag)
 
 void CachedNMTInformation::lookup(const void* from, const void* to, ResourceBitMap& bm) const {
   assert(from <= to, "Sanity");
-  // We optimize for sequential lookups. Since this class is used when a list
-  // of OS mappings is scanned (VirtualQuery, /proc/pid/maps), and these lists
-  // are usually sorted in order of addresses, ascending.
-  if (_count == 0) {
-    return;
-  }
-  if (_last == _count && from >= _ranges[_count - 1].to) {
-    return;
-  }
-  if (_last == _count || to <= _ranges[_last].from) {
-    // the range is to the right of the given section, we need to re-start the search
-    _last = 0;
-  }
-  for (uintx i = _last; i < _count; i++) {
-    if (range_intersects(from, to, _ranges[i].from, _ranges[i].to)) {
-      bm.set_bit((BitMap::idx_t)_mem_tags[i]);
-    } else if (to <= _ranges[i].from) {
-      break;
-    }
-    if (_ranges[i].to <= to) {
-      _last = i + 1;
-    }
-  }
+  visit_intersections(from, to, [&](const void*, const void*, MemTag tag) {
+    bm.set_bit((BitMap::idx_t)tag);
+  });
 }
 
 bool CachedNMTInformation::do_allocation_site(const VirtualMemoryRegion* rgn) {
