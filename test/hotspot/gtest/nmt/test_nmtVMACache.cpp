@@ -22,8 +22,8 @@
  *
  */
 
-#include "nmt/nmtVMACache.hpp"
 #include "memory/resourceArea.hpp"
+#include "nmt/nmtVMACache.hpp"
 #include "utilities/bitMap.inline.hpp"
 #include "unittest.hpp"
 

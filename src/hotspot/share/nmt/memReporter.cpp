@@ -177,7 +177,7 @@ void MemSummaryReporter::report() {
     if (_rss_snapshot.is_valid()) {
       out->cr();
       out->print("process-wide RSS:   ");
-      out->print("%zu%s", amount_in_current_scale(_rss_snapshot.total_rss() /*+ total_malloced_bytes*/), current_scale());
+      out->print("%zu%s", amount_in_current_scale(_rss_snapshot.total_rss()), current_scale());
     }
   )
   out->cr();
