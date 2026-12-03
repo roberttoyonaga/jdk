@@ -36,7 +36,7 @@ namespace {
     MemTag tag;
   };
 
-  // Populates the given array with intersections between from/to and NMT regions in the cache. Returns the count found.
+  // Populates the given array with intersections between NMT regions in the cache and from/to. Returns the count found.
   int collect_intersections(const CachedNMTInformation& cache, uintptr_t from, uintptr_t to, Intersection* intersections){
     int count = 0;
     cache.visit_intersections((const void*)from, (const void*)to, [&](const void* start, const void* end, MemTag tag) {
@@ -128,5 +128,78 @@ TEST_VM(NMTVMACacheTest, test_one_vma_no_nmt) {
 
   Intersection intersections[MAX_INTERSECTIONS];
   ASSERT_EQ(collect_intersections(cache, 0x1000, 0x2000, intersections), 0);
+}
+
+// Tests the case where there is a VMA untracked by NMT sandwiched between tracked VMAs.
+TEST_VM(NMTVMACacheTest, test_untracked_vma_tracked_vma) {
+  CachedNMTInformation cache;
+  cache.add((const void*)0x1000, (const void*)0x2000, mtTest);
+  cache.add((const void*)0x5000, (const void*)0x6000, mtTest);
+
+  Intersection i1[MAX_INTERSECTIONS];
+  ASSERT_EQ(collect_intersections(cache, 0x1000, 0x2000, i1), 1);
+  check_intersection(i1[0], 0x1000, 0x2000, mtTest);
+
+  // This VMA is untracked by NMT
+  Intersection i2[MAX_INTERSECTIONS];
+  ASSERT_EQ(collect_intersections(cache, 0x2000, 0x4000, i2), 0);
+
+  Intersection i3[MAX_INTERSECTIONS];
+  ASSERT_EQ(collect_intersections(cache, 0x4000, 0x6000, i3), 1);
+  check_intersection(i3[0], 0x5000, 0x6000, mtTest);
+}
+
+// Tests the case where there is a VMA untracked by NMT sandwiched between tracked VMAs.
+TEST_VM(NMTVMACacheTest, test_nmt_regions_skipped) {
+  CachedNMTInformation cache;
+  // This first region is completely non-resident, and should get skipped properly.
+  cache.add((const void*)0x1000, (const void*)0x2000, mtTest);
+  cache.add((const void*)0x5000, (const void*)0x6000, mtTest);
+
+  Intersection intersections[MAX_INTERSECTIONS];
+  ASSERT_EQ(collect_intersections(cache, 0x4000, 0x6000, intersections), 1);
+  check_intersection(intersections[0], 0x5000, 0x6000, mtTest);
+}
+
+// Check the case where there is an untracked VMA beyond the last NMT region in the cache.
+TEST_VM(NMTVMACacheTest, test_vma_beyond_last_nmt) {
+  CachedNMTInformation cache;
+  cache.add((const void*)0x1000, (const void*)0x2000, mtTest);
+
+  Intersection intersections[MAX_INTERSECTIONS];
+  ASSERT_EQ(collect_intersections(cache, 0x1000, 0x2000, intersections), 1);
+  check_intersection(intersections[0], 0x1000, 0x2000, mtTest);
+  ASSERT_EQ(collect_intersections(cache, 0x3000, 0x4000, intersections), 0);
+}
+
+// Check the case where there is an out of order VMA.
+TEST_VM(NMTVMACacheTest, test_out_of_order_vma) {
+  CachedNMTInformation cache;
+  cache.add((const void*)0x1000, (const void*)0x2000, mtTest);
+  cache.add((const void*)0x3000, (const void*)0x4000, mtTest);
+
+  Intersection i1[MAX_INTERSECTIONS];
+  ASSERT_EQ(collect_intersections(cache, 0x3000, 0x4000, i1), 1);
+  check_intersection(i1[0], 0x3000, 0x4000, mtTest);
+
+  Intersection i2[MAX_INTERSECTIONS];
+  ASSERT_EQ(collect_intersections(cache, 0x1000, 0x2000, i2), 1);
+  check_intersection(i2[0], 0x1000, 0x2000, mtTest);
+}
+
+// Check the case where there is an out of order VMA overlapping the previous NMT region and the next one
+TEST_VM(NMTVMACacheTest, test_double_overlapping_out_of_order_vma) {
+  CachedNMTInformation cache;
+  cache.add((const void*)0x1000, (const void*)0x2000, mtTest);
+  cache.add((const void*)0x3000, (const void*)0x4000, mtTest);
+
+  Intersection i1[MAX_INTERSECTIONS];
+  ASSERT_EQ(collect_intersections(cache, 0x1000, 0x2000, i1), 1);
+  check_intersection(i1[0], 0x1000, 0x2000, mtTest);
+
+  Intersection i2[MAX_INTERSECTIONS];
+  ASSERT_EQ(collect_intersections(cache, 0x1000, 0x4000, i2), 2);
+  check_intersection(i2[0], 0x1000, 0x2000, mtTest);
+  check_intersection(i2[1], 0x3000, 0x4000, mtTest);
 }
 
