@@ -55,7 +55,7 @@ public:
 
   ~CachedNMTInformation();
 
-  // Calls func on all intersections between from/to and the cached NMT regions.
+  // Calls func on all intersections between the cached NMT regions and from/to.
   template <typename F>
   void visit_intersections(const void* from, const void* to, F func) const {
     // We optimize for sequential lookups. Since this class is used when a list
@@ -67,24 +67,26 @@ public:
     assert(_current <= _count, "Should be impossible for _current to be out of range");
 
     // If this VMA starts before the end of the last NMT region completely visited, it arrived out of order.
+    // Reset the search.
     if (_current > 0 && from < _ranges[_current - 1].to) {
       _current = 0;
     }
 
     for (uintx i = _current; i < _count; i++) {
+      // If this VMA is entirely beyond this NMT region, do next NMT region.
       if (_ranges[i].to <= from) {
-        // This VMA is already beyond this NMT region. We need to skip forward.
         _current = i + 1;
         continue;
       }
+      // If this NMT region is entirely beyond this VMA, do next VMA.
       if (to <= _ranges[i].from) {
-        // This NMT region is entirely beyond the VMA.
         break;
       }
+      // There's intersection
       func(MAX2(from, _ranges[i].from), MIN2(to, _ranges[i].to), _mem_tags[i]);
       if (_ranges[i].to <= to) {
         // The NMT region ends within this VMA. No later VMA can intersect it.
-        // Otherwise, it extends beyond this VMA (thread stack split with guard page).
+        // Otherwise, it extends beyond this VMA (ie. thread stack split with guard page).
         _current = i + 1;
       }
     }
