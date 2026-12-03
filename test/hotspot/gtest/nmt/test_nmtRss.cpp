@@ -35,7 +35,7 @@
 // A basic test. Reserve a range, touch in the middle, verify NMTRssSnapshot reports the middle as resident.
 TEST_VM(NMTRssTest, test_resident) {
   if (!MemTracker::enabled()) {
-    return;
+    GTEST_SKIP() << "NMT not enabled";
   }
 
   const size_t size = 16 * M;
@@ -62,7 +62,7 @@ TEST_VM(NMTRssTest, test_resident) {
 // Verify that a VMA containing multiple NMT regions results in proportional attribution of the VMA's RSS to each tag.
 TEST_VM(NMTRssTest, proportional_split_of_single_vma) {
   if (!MemTracker::enabled()) {
-    return;
+    GTEST_SKIP() << "NMT not enabled";
   }
   const size_t page_size = os::vm_page_size();
   const size_t nmt_sizes[] = { 1 * page_size, 2 * page_size, 1 * page_size };
