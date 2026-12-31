@@ -102,10 +102,15 @@ public:
   static void test_committed_region_impl(size_t num_pages, size_t touch_pages, int* page_num) {
     const size_t page_sz = os::vm_page_size();
     const size_t size = num_pages * page_sz;
-    char* base = os::reserve_memory(size, mtThreadStack);
+    const size_t outer_size = size + 2 * page_sz;
+    // Add border pages with different tags.
+    // This prevents the NMT tree merging our fake stack with real thread stacks concurrently.
+    char* outer = os::reserve_memory(outer_size, mtTest);
+    ASSERT_NE(outer, (char*)nullptr);
+    char* base  = outer + page_sz;
+    MemTracker::record_virtual_memory_tag(base, size, mtThreadStack);
     bool result = os::commit_memory(base, size, !ExecMem);
     size_t index;
-    ASSERT_NE(base, (char*)nullptr);
     for (index = 0; index < touch_pages; index ++) {
       char* touch_addr = base + page_sz * page_num[index];
       *touch_addr = 'a';
@@ -144,10 +149,10 @@ public:
     }
 
     // Cleanup
-    os::disclaim_memory(base, size);
+    os::disclaim_memory(outer, outer_size);
     {
       MemTracker::NmtVirtualMemoryLocker nvml;
-      VirtualMemoryTracker::Instance::remove_released_region((address)base, size);
+      VirtualMemoryTracker::Instance::remove_released_region((address)outer, outer_size);
       rgn_found = VirtualMemoryTracker::Instance::tree()->find_reserved_region((address)base);
     }
     ASSERT_TRUE(!rgn_found.is_valid());
